@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHAIN//REACTION</title>
+  <style>
+    :root { --ink:#17212b; --paper:#f7f1df; --orange:#ff6b35; --yellow:#ffd166; --blue:#25a8b4; }
+    * { box-sizing:border-box; }
+    body { margin:0; overflow:hidden; background:#9bd3cd; color:var(--ink); font-family:"Trebuchet MS",system-ui,sans-serif; }
+    canvas { display:block; width:100vw; height:100vh; cursor:crosshair; }
+    #topbar { position:fixed; left:18px; right:18px; top:14px; display:flex; align-items:center; justify-content:space-between; pointer-events:none; }
+    .brand { background:var(--paper); border:3px solid var(--ink); box-shadow:5px 5px 0 var(--ink); padding:8px 14px 6px; transform:rotate(-1deg); }
+    .brand h1 { margin:0; font-size:23px; letter-spacing:-1px; }
+    .brand small { display:block; margin-top:-2px; font-size:10px; letter-spacing:3px; }
+    #status { background:var(--ink); color:white; border-radius:999px; padding:9px 16px; font-weight:900; box-shadow:3px 3px 0 rgba(0,0,0,.18); }
+    #panel { position:fixed; left:18px; bottom:18px; width:310px; background:rgba(247,241,223,.96); border:3px solid var(--ink); box-shadow:7px 7px 0 var(--ink); padding:12px; }
+    #parts { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+    button.part { height:62px; border:2px solid var(--ink); background:white; border-radius:4px; cursor:pointer; font-weight:900; color:var(--ink); position:relative; }
+    button.part:hover, button.part.selected { background:var(--yellow); transform:translateY(-2px); }
+    button.part span { display:block; font-size:10px; margin-top:3px; }
+    button.part b { font-size:21px; }
+    #actions { display:flex; gap:8px; margin-top:10px; }
+    #actions button { flex:1; border:3px solid var(--ink); padding:9px 5px; font-weight:1000; cursor:pointer; box-shadow:3px 3px 0 var(--ink); }
+    #start { background:var(--orange); color:white; }
+    #reset { background:white; }
+    #goal { position:fixed; right:18px; bottom:18px; background:var(--yellow); border:3px solid var(--ink); box-shadow:6px 6px 0 var(--ink); padding:10px 14px; font-weight:900; transform:rotate(1deg); }
+    #win { display:none; position:fixed; inset:0; background:rgba(23,33,43,.82); align-items:center; justify-content:center; z-index:10; }
+    #win .card { background:var(--paper); border:5px solid var(--ink); box-shadow:12px 12px 0 var(--orange); padding:32px 42px; text-align:center; transform:rotate(-2deg); }
+    #win h2 { margin:0 0 5px; font-size:42px; }
+    #win button { margin-top:12px; border:3px solid var(--ink); background:var(--orange); color:white; font-weight:900; padding:10px 18px; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="topbar"><div class="brand"><h1>CHAIN//REACTION</h1><small>BUILD • TRIGGER • SUCCEED</small></div><div id="status">BUILD PHASE</div></div>
+  <div id="panel">
+    <div id="parts">
+      <button class="part selected" data-kind="ramp"><b>▱</b><span>RAMP</span></button>
+      <button class="part" data-kind="fan"><b>♨</b><span>FAN</span></button>
+      <button class="part" data-kind="ball"><b>●</b><span>BALL</span></button>
+      <button class="part" data-kind="domino"><b>▮</b><span>DOMINO</span></button>
+      <button class="part" data-kind="spring"><b>〰</b><span>SPRING</span></button>
+      <button class="part" data-kind="switch"><b>↯</b><span>SWITCH</span></button>
+      <button class="part" data-kind="bucket"><b>U</b><span>BUCKET</span></button>
+      <button class="part" data-kind="eraser"><b>×</b><span>ERASE</span></button>
+    </div>
+    <div id="actions"><button id="start">START MACHINE</button><button id="reset">RESET</button></div>
+  </div>
+  <div id="goal">GOAL: <span id="score">0</span>/6 EVENTS</div>
+  <div id="win"><div class="card"><h2>SUCCESS!</h2><div>Your contraption saved the day.</div><button id="again">BUILD AGAIN</button></div></div>
+
+<script>
+(() => {
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+let W,H,DPR, selected='ramp', running=false, pieces=[], particles=[], events=0;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();
+const floor=()=>H-82;
+function addPiece(kind,x,y){ pieces.push({kind,x,y,a:0,vx:0,vy:0,triggered:false,rot:0}); }
+function reset(){running=false;events=0;particles=[];pieces=[];document.getElementById('status').textContent='BUILD PHASE';document.getElementById('score').textContent='0';document.getElementById('win').style.display='none';
+  addPiece('ball',95,140); addPiece('ramp',165,floor()-72); addPiece('switch',350,floor()-20); addPiece('domino',470,floor()-62); addPiece('domino',505,floor()-62); addPiece('domino',540,floor()-62); addPiece('spring',680,floor()-18); addPiece('bucket',820,floor()-44); }
+reset();
+function pxy(ev){const r=canvas.getBoundingClientRect();return{x:ev.clientX-r.left,y:ev.clientY-r.top}}
+canvas.addEventListener('pointerdown',ev=>{if(running)return;const p=pxy(ev); if(selected==='eraser'){pieces=pieces.filter(o=>Math.hypot(o.x-p.x,o.y-p.y)>38);return;} addPiece(selected,p.x,p.y);});
+document.querySelectorAll('.part').forEach(b=>b.onclick=()=>{document.querySelectorAll('.part').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');selected=b.dataset.kind});
+document.getElementBy('reset');
+document.getElementById('reset').onclick=reset;
+document.getElementById('again').onclick=reset;
+document.getElementById('start').onclick=()=>{if(running)return;running=true;events=0;document.getElementById('status').textContent='MACHINE IN MOTION';pieces.forEach(p=>p.triggered=false);const ball=pieces.find(p=>p.kind==='ball');if(ball){ball.vx=2.8;ball.vy=-1}};
+function burst(x,y,c='#ffd166',n=12){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*7,vy:(Math.random()-1)*7,life:50,c,r:2+Math.random()*4})}
+function trigger(p,c='#ffd166'){if(p.triggered)return;p.triggered=true;events++;document.getElementById('score').textContent=Math.min(events,6);burst(p.x,p.y,c,14);if(events>=6)setTimeout(()=>document.getElementById('win').style.display='flex',500)}
+function physics(){
+ for(const p of pieces){
+  if(p.kind==='ball'&&running){p.vy+=.19;p.x+=p.vx;p.y+=p.vy;p.rot+=p.vx*.04;
+   if(p.y>floor()-10){p.y=floor()-10;p.vy=-Math.abs(p.vy)*.72;p.vx*=.985;if(!p.triggered&&p.vx>0)trigger(p,'#25a8b4')}
+   for(const q of pieces){if(q===p)continue;if(Math.hypot(p.x-q.x,p.y-q.y)<34){if(q.kind==='ramp'){p.vx+=.7;p.vy-=1.5;trigger(q)}if(q.kind==='switch'){p.vx=1.8;p.vy=-6;trigger(q,'#ff6b35')}if(q.kind==='bucket'){p.vx=0;p.vy=0;trigger(q,'#ffd166')}}}
+  }
+  if(p.kind==='domino'&&running&&pieces.some(b=>b.kind==='ball'&&Math.abs(b.x-p.x)<26&&b.y>floor()-55)){p.a+=.18;if(p.a>.95){p.a=1;trigger(p,'#ff6b35')}}
+  if(p.kind==='spring'&&running&&pieces.some(b=>b.kind==='ball'&&Math.abs(b.x-p.x)<35&&b.y>floor()-38)){p.a+=.35;p.triggered?null:trigger(p,'#25a8b4')}
+ }
+ particles.forEach(q=>{q.x+=q.vx;q.y+=q.vy;q.vy+=.12;q.life--});particles=particles.filter(q=>q.life>0);
+}
+function drawBackground(){ctx.fillStyle='#9bd3cd';ctx.fillRect(0,0,W,H);ctx.fillStyle='rgba(255,255,255,.22)';ctx.beginPath();ctx.arc(W*.78,H*.24,80,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e5c899';ctx.fillRect(0,floor(),W,H-floor());ctx.fillStyle='#17212b';ctx.fillRect(0,floor()+28,W,5);ctx.fillStyle='#f7f1df';ctx.font='900 15px Trebuchet MS';ctx.fillText('THE WORKBENCH — TEST ONE',25,floor()+55)}
+function drawPiece(p){ctx.save();ctx.translate(p.x,p.y);ctx.lineWidth=3;ctx.strokeStyle='#17212b';ctx.fillStyle='#ffd166';if(p.kind==='ramp'){ctx.rotate(.12);ctx.beginPath();ctx.moveTo(-55,20);ctx.lineTo(55,20);ctx.lineTo(55,3);ctx.lineTo(-55,-5);ctx.closePath();ctx.fill();ctx.stroke();}else if(p.kind==='ball'){ctx.rotate(p.rot||0);ctx.fillStyle='#ff6b35';ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(-5,-7);ctx.lineTo(5,7);ctx.stroke()}else if(p.kind==='fan'){ctx.fillStyle='#25a8b4';ctx.fillRect(-13,-25,26,50);ctx.strokeRect(-13,-25,26,50);ctx.rotate(performance.now()/300%7);ctx.beginPath();for(let i=0;i<4;i++){ctx.rotate(Math.PI/2);ctx.ellipse(16,0,18,7,0,0,Math.PI*2)}ctx.fill();ctx.stroke()}else if(p.kind==='domino'){ctx.rotate(p.a||0);ctx.fillStyle='#f7f1df';ctx.fillRect(-8,-28,16,56);ctx.strokeRect(-8,-28,16,56)}else if(p.kind==='spring'){ctx.strokeStyle='#17212b';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-35,12);for(let i=-3;i<=3;i++){ctx.lineTo(i*10, i%2?0:24)}ctx.stroke()}else if(p.kind==='switch'){ctx.fillStyle='#25a8b4';ctx.fillRect(-18,-12,36,24);ctx.strokeRect(-18,-12,36,24);ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(p.triggered?14:-14,-32);ctx.stroke()}else if(p.kind==='bucket'){ctx.fillStyle='#ff6b35';ctx.beginPath();ctx.moveTo(-28,-28);ctx.lineTo(28,-28);ctx.lineTo(20,18);ctx.quadraticCurveTo(0,32,-20,18);ctx.closePath();ctx.fill();ctx.stroke()}ctx.restore()}
+function draw(){drawBackground();pieces.forEach(drawPiece);particles.forEach(q=>{ctx.globalAlpha=Math.max(q.life/50,0);ctx.fillStyle=q.c;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1});physics();requestAnimationFrame(draw)}draw();
+})();
+</script>
+</body>
+</html>
